@@ -21,7 +21,6 @@ def scrape_rubber_board():
     res.raise_for_status()
     soup = BeautifulSoup(res.text, "html.parser")
 
-    # Find date text like "28-12-2026"
     page_text = soup.get_text(" ", strip=True)
     date_match = re.search(r"(\d{2}-\d{2}-\d{4})", page_text)
     if date_match:
@@ -29,8 +28,7 @@ def scrape_rubber_board():
     else:
         price_date = datetime.utcnow().strftime("%Y-%m-%d")
 
-    records = []
-    # Locate price tables containing RSS4
+    records_map = {}
     for table in soup.find_all("table"):
         if "RSS4" not in table.get_text():
             continue
@@ -38,14 +36,21 @@ def scrape_rubber_board():
         for row in rows[1:]:
             cols = [c.get_text(" ", strip=True) for c in row.find_all(["td", "th"])]
             if len(cols) >= 3 and any(k in cols[0].upper() for k in ["RSS", "ISNR", "LATEX", "SMR"]):
-                records.append({
-                    "price_date": price_date,
-                    "market": "Kottayam",  # Default primary tab; inspect tab IDs in browser to add Kochi/Agartala
-                    "category": cols[0].strip(),
-                    "price_inr": parse_number(cols[1]),
-                    "price_usd": parse_number(cols[2]),
-                })
+                category = cols[0].strip()
+                key = (price_date, "Kottayam", category)
+                if key not in records_map:
+                    records_map[key] = {
+                        "price_date": price_date,
+                        "market": "Kottayam",
+                        "category": category,
+                        "price_inr": parse_number(cols[1]),
+                        "price_usd": parse_number(cols[2]),
+                    }
+        # Stop after the first valid Kottayam table
+        if records_map:
+            break
 
+    records = list(records_map.values())
     if records:
         supabase.table("rubber_prices").upsert(
             records, on_conflict="price_date,market,category"
