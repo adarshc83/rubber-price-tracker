@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <meta name="theme-color" content="#064e3b" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/628/628324.png" />
   <title>Kerala Rubber Live</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -291,17 +293,14 @@
         document.getElementById("forecasts").innerHTML = `<div class="hint">Forecast will appear once INR rates are available for ${selectedMarket}.</div>`;
       }
 
-      // Calculator
       const valid = latest.filter(r => r.price_inr != null);
       document.getElementById("calcCat").innerHTML = valid.map(r => `<option value="${r.price_inr}">${r.category}</option>`).join("");
       calc();
 
-      // Daily table
       document.getElementById("histBody").innerHTML = mRows.slice(0, 40).map(r =>
         `<tr><td>${r.price_date}</td><td>${r.category}</td><td>${fmt(r.price_inr)}</td><td>${fmtUsd(r.price_usd)}</td></tr>`
       ).join("");
 
-      // Chart
       const primaryCat = primary ? primary.category : (latest[0] ? latest[0].category : "");
       const series = mRows.filter(r => r.category === primaryCat && r.price_inr != null).reverse();
       if (chartObj) chartObj.destroy();
@@ -357,6 +356,11 @@
     }
 
     init();
+  </script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
   </script>
 </body>
 </html>
