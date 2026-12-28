@@ -1,6 +1,6 @@
 {
-  "name": "Kerala Rubber Live",
-  "short_name": "Rubber Live",
+  "name": "Daily Rubber price",
+  "short_name": "Daily Rubber",
   "description": "Daily Rubber Board spot prices for Kottayam, Kochi, Agartala, Kuala Lumpur, and Bangkok with history, charts, and payout calculator.",
   "start_url": "/rubber-price-tracker/",
   "scope": "/rubber-price-tracker/",
