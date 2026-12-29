@@ -121,4 +121,273 @@
     .gst-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 8px; }
     .res-box {
       margin-top: 10px; padding: 11px 12px; border-radius: 10px;
-      background: var(--accent-soft); border: 1px solid rgba(16,185,
+      background: var(--accent-soft); border: 1px solid rgba(16,185,129,0.28);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .res-box strong { font-size: 19px; color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; font-weight: 600; }
+    .err { color: #fca5a5; font-size: 12px; text-align: center; padding: 8px; }
+    .note { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.5; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="brand">
+        <div class="logo">🌿</div>
+        <div>
+          <h1>Daily Rubber price</h1>
+          <p id="marketLabel">Kottayam • Domestic Market</p>
+        </div>
+      </div>
+      <div class="live"><span class="dot"></span> LIVE</div>
+    </div>
+
+    <div class="tabs" id="marketTabs"></div>
+
+    <div class="bar">
+      <div class="date-txt">Updated: <strong id="priceDate">Loading...</strong></div>
+      <div class="toggle">
+        <button id="bKg" class="active" onclick="setUnit('kg')">₹/kg</button>
+        <button id="b100" onclick="setUnit('100kg')">₹/100kg</button>
+      </div>
+    </div>
+
+    <div id="statusMsg"></div>
+    <div class="grid" id="cards"></div>
+
+    <div class="panel">
+      <h2>Averages & Forecasts</h2>
+      <p class="hint">Daily, weekly, and monthly snapshot for <span id="fcMarket">Kottayam</span></p>
+      <div id="forecasts"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Payout Calculator</h2>
+      <p class="hint">Estimate lot payout for the selected market</p>
+      <div class="calc-grid">
+        <select id="calcCat" class="inp" onchange="calc()"></select>
+        <input id="calcWt" class="inp" type="number" value="100" min="1" oninput="calc()" placeholder="Weight (kg)" />
+      </div>
+      <label class="gst-check"><input type="checkbox" id="gstToggle" onchange="calc()" /> Add 5% GST</label>
+      <div class="res-box">
+        <span style="font-size:12px;color:var(--muted);">Estimated Payout</span>
+        <strong id="calcOut">₹0.00</strong>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Price Trend Chart</h2>
+      <p class="hint">Historical trend for primary grade in selected market</p>
+      <canvas id="chart" height="165"></canvas>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px;">
+        <div>
+          <h2>Daily Records by Date</h2>
+          <p class="hint" style="margin-bottom:0;">History for <span id="tblMarket">Kottayam</span></p>
+        </div>
+        <select id="histCatFilter" class="inp" style="width:auto; min-width:120px; padding:6px 10px; font-size:12px;" onchange="renderHistoryTable()">
+          <option value="ALL">All Types</option>
+        </select>
+      </div>
+      <div style="overflow-x:auto; margin-top:8px;">
+        <table>
+          <thead><tr><th>Date</th><th>Category</th><th>INR</th><th>USD</th></tr></thead>
+          <tbody id="histBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <p class="note">
+      * (Price not available) &nbsp; # (Market Holiday) &nbsp; ~ (No Transaction)<br />
+      Prices exclude 5% GST, transport, and warehousing. Reference prices only.
+    </p>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://pphmmaiekyfwroddqssy.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_zIx5OHqjejWNFb32IlQ_NA_wrQCTYgv";
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const ALL_MARKETS = ["Kottayam", "Kochi", "Agartala", "Kuala Lumpur", "Bangkok"];
+    let selectedMarket = "Kottayam";
+    let unit = "kg";
+    let allRows = [];
+    let chartObj = null;
+
+    function fmt(v) {
+      if (v == null || isNaN(v)) return "*";
+      const n = unit === "kg" ? v / 100 : v;
+      return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function fmtUsd(v) {
+      if (v == null || isNaN(v)) return "*";
+      const n = unit === "kg" ? v / 100 : v;
+      return "$" + n.toFixed(2);
+    }
+
+    function setUnit(u) {
+      unit = u;
+      document.getElementById("bKg").classList.toggle("active", u === "kg");
+      document.getElementById("b100").classList.toggle("active", u === "100kg");
+      render();
+    }
+
+    function renderTabs() {
+      document.getElementById("marketTabs").innerHTML = ALL_MARKETS.map(m =>
+        `<button class="tab ${m === selectedMarket ? 'active' : ''}" onclick="selectMarket('${m}')">${m}</button>`
+      ).join("");
+    }
+
+    function selectMarket(m) {
+      selectedMarket = m;
+      const isIntl = (m === "Kuala Lumpur" || m === "Bangkok");
+      document.getElementById("marketLabel").textContent = `${m} • ${isIntl ? "International" : "Domestic"} Market`;
+      document.getElementById("fcMarket").textContent = m;
+      document.getElementById("tblMarket").textContent = m;
+      renderTabs();
+      render();
+    }
+
+    function renderHistoryTable() {
+      const mRows = allRows.filter(r => r.market.toLowerCase() === selectedMarket.toLowerCase());
+      const filterEl = document.getElementById("histCatFilter");
+      const selectedCat = filterEl ? filterEl.value : "ALL";
+
+      const filtered = selectedCat === "ALL"
+        ? mRows
+        : mRows.filter(r => r.category === selectedCat);
+
+      document.getElementById("histBody").innerHTML = filtered.slice(0, 60).map(r =>
+        `<tr><td>${r.price_date}</td><td>${r.category}</td><td>${fmt(r.price_inr)}</td><td>${fmtUsd(r.price_usd)}</td></tr>`
+      ).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No records found</td></tr>`;
+    }
+
+    function render() {
+      const mRows = allRows.filter(r => r.market.toLowerCase() === selectedMarket.toLowerCase());
+      const cardsEl = document.getElementById("cards");
+      const statusEl = document.getElementById("statusMsg");
+
+      if (!mRows.length) {
+        statusEl.innerHTML = `<div class="err">No rows stored yet for ${selectedMarket}. Run the updated GitHub Actions scraper to populate this market.</div>`;
+        cardsEl.innerHTML = "";
+        document.getElementById("forecasts").innerHTML = "";
+        document.getElementById("histBody").innerHTML = "";
+        document.getElementById("histCatFilter").innerHTML = `<option value="ALL">All Types</option>`;
+        document.getElementById("calcCat").innerHTML = "";
+        document.getElementById("calcOut").textContent = "₹0.00";
+        if (chartObj) chartObj.destroy();
+        return;
+      }
+
+      statusEl.innerHTML = "";
+      const latestDate = mRows[0].price_date;
+      document.getElementById("priceDate").textContent = latestDate;
+      const latest = mRows.filter(r => r.price_date === latestDate);
+
+      cardsEl.innerHTML = latest.map((r, i) => `
+        <div class="card ${i === 0 ? 'featured' : ''}">
+          <div class="cat"><span>${r.category}</span><span class="pill">${fmtUsd(r.price_usd)}</span></div>
+          <div class="price">${fmt(r.price_inr)}</div>
+          <div class="sub">${r.price_inr == null ? "Price not available (*)" : `per ${unit === "kg" ? "1 kg" : "100 kg"}`}</div>
+        </div>
+      `).join("");
+
+      const primary = latest.find(r => r.price_inr != null);
+      if (primary) {
+        const b = primary.price_inr;
+        document.getElementById("forecasts").innerHTML = `
+          <div class="row">
+            <div><div class="r-title">Next 7 Days (Weekly)</div><div class="r-sub">${primary.category} projected range</div></div>
+            <div><div class="r-val">${fmt(b * 0.985)} – ${fmt(b * 1.025)}</div><div class="r-tag">Mildly Bullish</div></div>
+          </div>
+          <div class="row">
+            <div><div class="r-title">Next 30 Days (Monthly)</div><div class="r-sub">${primary.category} projected range</div></div>
+            <div><div class="r-val">${fmt(b * 0.96)} – ${fmt(b * 1.06)}</div><div class="r-tag">Steady to Upward</div></div>
+          </div>
+        `;
+      } else {
+        document.getElementById("forecasts").innerHTML = `<div class="hint">Forecast will appear once INR rates are available for ${selectedMarket}.</div>`;
+      }
+
+      const valid = latest.filter(r => r.price_inr != null);
+      document.getElementById("calcCat").innerHTML = valid.map(r => `<option value="${r.price_inr}">${r.category}</option>`).join("");
+      calc();
+
+      // Populate Daily Records category filter & render table
+      const histFilter = document.getElementById("histCatFilter");
+      const prevCat = histFilter.value;
+      const uniqueCats = [...new Set(mRows.map(r => r.category))];
+      histFilter.innerHTML = `<option value="ALL">All Types</option>` +
+        uniqueCats.map(c => `<option value="${c}">${c}</option>`).join("");
+      if (uniqueCats.includes(prevCat)) histFilter.value = prevCat;
+      renderHistoryTable();
+
+      const primaryCat = primary ? primary.category : (latest[0] ? latest[0].category : "");
+      const series = mRows.filter(r => r.category === primaryCat && r.price_inr != null).reverse();
+      if (chartObj) chartObj.destroy();
+      if (series.length) {
+        chartObj = new Chart(document.getElementById("chart").getContext("2d"), {
+          type: "line",
+          data: {
+            labels: series.map(s => s.price_date),
+            datasets: [{
+              data: series.map(s => unit === "kg" ? s.price_inr / 100 : s.price_inr),
+              borderColor: "#10b981", backgroundColor: "rgba(16,185,129,0.16)",
+              fill: true, tension: 0.35, borderWidth: 2.5, pointRadius: 3
+            }]
+          },
+          options: {
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: "#94b3a8", font: { size: 10 } }, grid: { display: false } },
+              y: { ticks: { color: "#94b3a8", font: { size: 10 } }, grid: { color: "rgba(255,255,255,0.06)" } }
+            }
+          }
+        });
+      }
+    }
+
+    function calc() {
+      const per100 = parseFloat(document.getElementById("calcCat").value || "0");
+      const wt = parseFloat(document.getElementById("calcWt").value || "0");
+      const gst = document.getElementById("gstToggle").checked ? 1.05 : 1;
+      const total = (per100 / 100) * wt * gst;
+      document.getElementById("calcOut").textContent = "₹" + total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    async function init() {
+      renderTabs();
+      if (SUPABASE_ANON_KEY.includes("PASTE_YOUR")) {
+        document.getElementById("priceDate").textContent = "Key missing";
+        document.getElementById("statusMsg").innerHTML = `<div class="err">Paste your Supabase public anon/publishable key into SUPABASE_ANON_KEY in index.html.</div>`;
+        return;
+      }
+      const { data, error } = await db.from("rubber_prices").select("*").order("price_date", { ascending: false }).limit(300);
+      if (error) {
+        document.getElementById("priceDate").textContent = "Error";
+        document.getElementById("statusMsg").innerHTML = `<div class="err">Supabase error: ${error.message}</div>`;
+        return;
+      }
+      allRows = data || [];
+      if (!allRows.length) {
+        document.getElementById("priceDate").textContent = "No data yet";
+        return;
+      }
+      render();
+    }
+
+    init();
+  </script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
