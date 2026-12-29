@@ -1,4 +1,4 @@
-const CACHE_NAME = "rubber-live-v1";
+const CACHE_NAME = "rubber-live-v2";
 const ASSETS = [
   "/rubber-price-tracker/",
   "/rubber-price-tracker/index.html",
