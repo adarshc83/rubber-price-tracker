@@ -289,11 +289,28 @@
       const latestDate = mRows[0].price_date;
       document.getElementById("priceDate").textContent = latestDate;
       const latest = mRows.filter(r => r.price_date === latestDate);
+      const olderRows = mRows.filter(r => r.price_date < latestDate);
+
+      function getTrendBadge(category, currentPrice) {
+        if (currentPrice == null) return "";
+        const prev = olderRows.find(o => o.category === category && o.price_inr != null);
+        if (!prev) return "";
+        const diff = currentPrice - prev.price_inr;
+        const diffDisplay = (unit === "kg" ? Math.abs(diff) / 100 : Math.abs(diff)).toFixed(2);
+        if (diff > 0) {
+          return `<span style="color:#4ade80;font-size:13px;font-weight:700;margin-left:8px;">▲ ₹${diffDisplay}</span>`;
+        } else if (diff < 0) {
+          return `<span style="color:#f87171;font-size:13px;font-weight:700;margin-left:8px;">▼ ₹${diffDisplay}</span>`;
+        }
+        return `<span style="color:var(--muted);font-size:12px;font-weight:600;margin-left:8px;">– 0.00</span>`;
+      }
 
       cardsEl.innerHTML = latest.map((r, i) => `
         <div class="card ${i === 0 ? 'featured' : ''}">
           <div class="cat"><span>${r.category}</span><span class="pill">${fmtUsd(r.price_usd)}</span></div>
-          <div class="price">${fmt(r.price_inr)}</div>
+          <div class="price" style="display:flex;align-items:baseline;flex-wrap:wrap;">
+            <span>${fmt(r.price_inr)}</span>${getTrendBadge(r.category, r.price_inr)}
+          </div>
           <div class="sub">${r.price_inr == null ? "Price not available (*)" : `per ${unit === "kg" ? "1 kg" : "100 kg"}`}</div>
         </div>
       `).join("");
