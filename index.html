@@ -530,26 +530,32 @@
       }
       render();
 
-      // Auto-verify with today's IST date (Mon-Sat, after 3:45 PM IST)
+      // Check immediately whenever today's date is missing (Mon-Sat)
       const ist = getTodayIST();
       const latestDate = allRows[0].price_date;
-      const isAfterUpdateTime = ist.day !== 0 && (ist.hour > 15 || (ist.hour === 15 && ist.min >= 45));
 
-      if (isAfterUpdateTime && latestDate < ist.dateStr && !sessionStorage.getItem("auto_synced_" + ist.dateStr)) {
+      if (ist.day !== 0 && latestDate < ist.dateStr && !sessionStorage.getItem("auto_synced_" + ist.dateStr)) {
         sessionStorage.setItem("auto_synced_" + ist.dateStr, "1");
         document.getElementById("statusMsg").innerHTML =
-          `<div class="note" style="color:var(--accent);margin-bottom:8px;">Checking Rubber Board for ${ist.dateStr} update...</div>`;
+          `<div class="note" style="color:var(--accent);margin-bottom:8px;">Updating latest price from Rubber Board...</div>`;
         try {
           const res = await fetch(TRIGGER_URL, { method: "POST" });
           if (res.ok) {
-            setTimeout(async () => {
+            // Poll Supabase every 5s (up to 35s) and update the screen as soon as new rows land
+            let tries = 0;
+            const timer = setInterval(async () => {
+              tries++;
               const fresh = await fetchPrices();
-              if (fresh && fresh.length) {
+              if (fresh && fresh.length && fresh[0].price_date >= ist.dateStr) {
                 allRows = fresh;
                 render();
                 document.getElementById("statusMsg").innerHTML = "";
+                clearInterval(timer);
+              } else if (tries >= 7) {
+                document.getElementById("statusMsg").innerHTML = "";
+                clearInterval(timer);
               }
-            }, 22000);
+            }, 5000);
           } else {
             document.getElementById("statusMsg").innerHTML = "";
           }
