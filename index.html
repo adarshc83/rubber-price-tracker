@@ -44,7 +44,6 @@
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: p 1.5s infinite; }
     @keyframes p { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
 
-    /* Market tabs */
     .tabs {
       display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px;
       scrollbar-width: none;
@@ -87,7 +86,7 @@
       text-transform: uppercase; letter-spacing: 0.5px;
     }
     .card.featured .cat { color: #a7f3d0; }
-    .price { font-size: 22px; font-weight: 800; }
+    .price { font-size: 22px; font-weight: 800; display: flex; align-items: baseline; flex-wrap: wrap; }
     .card.featured .price { font-size: 30px; }
     .sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
     .pill {
@@ -99,8 +98,12 @@
       background: var(--surface); border: 1px solid var(--border);
       border-radius: 16px; padding: 15px; margin-bottom: 14px;
     }
-    .panel h2 { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
-    .panel .hint { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; flex-wrap: wrap; margin-bottom: 8px;
+    }
+    .panel h2 { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+    .panel .hint { font-size: 11px; color: var(--muted); }
 
     .row {
       display: flex; justify-content: space-between; align-items: center;
@@ -114,9 +117,10 @@
     .r-tag { font-size: 10px; color: var(--gold); font-weight: 600; }
 
     .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .filter-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 10px; }
     .inp {
-      width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600;
+      width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 12px; font-weight: 600;
     }
     .gst-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 8px; }
     .res-box {
@@ -126,9 +130,31 @@
     }
     .res-box strong { font-size: 19px; color: var(--accent); }
 
+    /* Dedicated scrollable container showing ~8 rows by default */
+    .table-scroll {
+      max-height: 315px;
+      overflow-y: auto;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      scrollbar-width: thin;
+      scrollbar-color: var(--accent) var(--surface);
+    }
+    .table-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .table-scroll::-webkit-scrollbar-track { background: var(--surface); }
+    .table-scroll::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 999px; }
+
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-size: 11px; font-weight: 600; }
+    thead th {
+      position: sticky; top: 0; z-index: 2;
+      background: var(--surface-2); color: var(--muted);
+      font-size: 11px; font-weight: 700; text-align: left;
+      padding: 9px 8px; border-bottom: 1px solid var(--border);
+    }
+    tbody td { padding: 9px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: none; }
+
     .err { color: #fca5a5; font-size: 12px; text-align: center; padding: 8px; }
     .note { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.5; margin-top: 8px; }
   </style>
@@ -161,13 +187,13 @@
 
     <div class="panel">
       <h2>Averages & Forecasts</h2>
-      <p class="hint">Daily, weekly, and monthly snapshot for <span id="fcMarket">Kottayam</span></p>
+      <p class="hint" style="margin-bottom:10px;">Daily, weekly, and monthly snapshot for <span id="fcMarket">Kottayam</span></p>
       <div id="forecasts"></div>
     </div>
 
     <div class="panel">
       <h2>Payout Calculator</h2>
-      <p class="hint">Estimate lot payout for the selected market</p>
+      <p class="hint" style="margin-bottom:10px;">Estimate lot payout for the selected market</p>
       <div class="calc-grid">
         <select id="calcCat" class="inp" onchange="calc()"></select>
         <input id="calcWt" class="inp" type="number" value="100" min="1" oninput="calc()" placeholder="Weight (kg)" />
@@ -180,22 +206,43 @@
     </div>
 
     <div class="panel">
-      <h2>Price Trend Chart</h2>
-      <p class="hint">Historical trend for primary grade in selected market</p>
-      <canvas id="chart" height="165"></canvas>
+      <div class="panel-head">
+        <div>
+          <h2>Price Trend Chart</h2>
+          <p class="hint" id="chartHint">Daily trend for selected month</p>
+        </div>
+        <div class="toggle">
+          <button id="btnMonthly" class="active" onclick="setChartMode('monthly')">Monthly</button>
+          <button id="btnYearly" onclick="setChartMode('yearly')">Yearly</button>
+        </div>
+      </div>
+      <div class="filter-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+        <select id="chartCat" class="inp" onchange="renderChart()"></select>
+        <select id="chartYear" class="inp" onchange="renderChart()"></select>
+        <select id="chartMonth" class="inp" onchange="renderChart()"></select>
+      </div>
+      <canvas id="chart" height="175"></canvas>
     </div>
 
     <div class="panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px;">
+      <div class="panel-head">
         <div>
           <h2>Daily Records by Date</h2>
-          <p class="hint" style="margin-bottom:0;">History for <span id="tblMarket">Kottayam</span></p>
+          <p class="hint">Showing <span id="rowCount">0</span> rows • scroll inside table (8 visible)</p>
         </div>
-        <select id="histCatFilter" class="inp" style="width:auto; min-width:120px; padding:6px 10px; font-size:12px;" onchange="renderHistoryTable()">
+      </div>
+      <div class="filter-grid">
+        <select id="histYearFilter" class="inp" onchange="renderHistoryTable()">
+          <option value="ALL">All Years</option>
+        </select>
+        <select id="histMonthFilter" class="inp" onchange="renderHistoryTable()">
+          <option value="ALL">All Months</option>
+        </select>
+        <select id="histCatFilter" class="inp" onchange="renderHistoryTable()">
           <option value="ALL">All Types</option>
         </select>
       </div>
-      <div style="overflow-x:auto; margin-top:8px;">
+      <div class="table-scroll">
         <table>
           <thead><tr><th>Date</th><th>Category</th><th>INR</th><th>USD</th></tr></thead>
           <tbody id="histBody"></tbody>
@@ -204,6 +251,7 @@
     </div>
 
     <p class="note">
+      Source: Rubber Board of India (rubberboard.gov.in/public)<br />
       * (Price not available) &nbsp; # (Market Holiday) &nbsp; ~ (No Transaction)<br />
       Prices exclude 5% GST, transport, and warehousing. Reference prices only.
     </p>
@@ -215,8 +263,10 @@
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const ALL_MARKETS = ["Kottayam", "Kochi", "Agartala", "Kuala Lumpur", "Bangkok"];
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     let selectedMarket = "Kottayam";
     let unit = "kg";
+    let chartMode = "monthly"; // "monthly" or "yearly"
     let allRows = [];
     let chartObj = null;
 
@@ -238,6 +288,16 @@
       render();
     }
 
+    function setChartMode(mode) {
+      chartMode = mode;
+      document.getElementById("btnMonthly").classList.toggle("active", mode === "monthly");
+      document.getElementById("btnYearly").classList.toggle("active", mode === "yearly");
+      document.getElementById("chartMonth").style.display = mode === "monthly" ? "block" : "none";
+      document.getElementById("chartHint").textContent =
+        mode === "monthly" ? "Daily trend for selected month" : "Monthly average trend for selected year";
+      renderChart();
+    }
+
     function renderTabs() {
       document.getElementById("marketTabs").innerHTML = ALL_MARKETS.map(m =>
         `<button class="tab ${m === selectedMarket ? 'active' : ''}" onclick="selectMarket('${m}')">${m}</button>`
@@ -249,38 +309,98 @@
       const isIntl = (m === "Kuala Lumpur" || m === "Bangkok");
       document.getElementById("marketLabel").textContent = `${m} • ${isIntl ? "International" : "Domestic"} Market`;
       document.getElementById("fcMarket").textContent = m;
-      document.getElementById("tblMarket").textContent = m;
       renderTabs();
       render();
     }
 
+    function getMarketRows() {
+      return allRows.filter(r => r.market.toLowerCase() === selectedMarket.toLowerCase());
+    }
+
     function renderHistoryTable() {
-      const mRows = allRows.filter(r => r.market.toLowerCase() === selectedMarket.toLowerCase());
-      const filterEl = document.getElementById("histCatFilter");
-      const selectedCat = filterEl ? filterEl.value : "ALL";
+      const mRows = getMarketRows();
+      const yVal = document.getElementById("histYearFilter").value;
+      const mVal = document.getElementById("histMonthFilter").value;
+      const cVal = document.getElementById("histCatFilter").value;
 
-      const filtered = selectedCat === "ALL"
-        ? mRows
-        : mRows.filter(r => r.category === selectedCat);
+      const filtered = mRows.filter(r => {
+        const [yr, mo] = r.price_date.split("-");
+        if (yVal !== "ALL" && yr !== yVal) return false;
+        if (mVal !== "ALL" && mo !== mVal) return false;
+        if (cVal !== "ALL" && r.category !== cVal) return false;
+        return true;
+      });
 
-      document.getElementById("histBody").innerHTML = filtered.slice(0, 60).map(r =>
+      document.getElementById("rowCount").textContent = filtered.length;
+      document.getElementById("histBody").innerHTML = filtered.map(r =>
         `<tr><td>${r.price_date}</td><td>${r.category}</td><td>${fmt(r.price_inr)}</td><td>${fmtUsd(r.price_usd)}</td></tr>`
-      ).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No records found</td></tr>`;
+      ).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">No records found for this filter</td></tr>`;
+    }
+
+    function renderChart() {
+      const mRows = getMarketRows();
+      const cat = document.getElementById("chartCat").value;
+      const yr = document.getElementById("chartYear").value;
+      const mo = document.getElementById("chartMonth").value;
+
+      let labels = [];
+      let values = [];
+
+      if (chartMode === "monthly") {
+        const series = mRows
+          .filter(r => r.category === cat && r.price_inr != null && r.price_date.startsWith(`${yr}-${mo}`))
+          .sort((a, b) => a.price_date.localeCompare(b.price_date));
+        labels = series.map(s => s.price_date.slice(8));
+        values = series.map(s => unit === "kg" ? +(s.price_inr / 100).toFixed(2) : s.price_inr);
+      } else {
+        const buckets = {};
+        mRows
+          .filter(r => r.category === cat && r.price_inr != null && r.price_date.startsWith(`${yr}-`))
+          .forEach(r => {
+            const mKey = r.price_date.slice(5, 7);
+            if (!buckets[mKey]) buckets[mKey] = [];
+            buckets[mKey].push(r.price_inr);
+          });
+        Object.keys(buckets).sort().forEach(mKey => {
+          const avg = buckets[mKey].reduce((a, b) => a + b, 0) / buckets[mKey].length;
+          labels.push(MONTHS[parseInt(mKey, 10) - 1]);
+          values.push(unit === "kg" ? +(avg / 100).toFixed(2) : +avg.toFixed(2));
+        });
+      }
+
+      if (chartObj) chartObj.destroy();
+      const ctx = document.getElementById("chart").getContext("2d");
+      chartObj = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            borderColor: "#10b981", backgroundColor: "rgba(16,185,129,0.16)",
+            fill: true, tension: 0.35, borderWidth: 2.5, pointRadius: 3
+          }]
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94b3a8", font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: "#94b3a8", font: { size: 10 } }, grid: { color: "rgba(255,255,255,0.06)" } }
+          }
+        }
+      });
     }
 
     function render() {
-      const mRows = allRows.filter(r => r.market.toLowerCase() === selectedMarket.toLowerCase());
+      const mRows = getMarketRows();
       const cardsEl = document.getElementById("cards");
       const statusEl = document.getElementById("statusMsg");
 
       if (!mRows.length) {
-        statusEl.innerHTML = `<div class="err">No rows stored yet for ${selectedMarket}. Run the updated GitHub Actions scraper to populate this market.</div>`;
+        statusEl.innerHTML = `<div class="err">No rows stored yet for ${selectedMarket}.</div>`;
         cardsEl.innerHTML = "";
         document.getElementById("forecasts").innerHTML = "";
         document.getElementById("histBody").innerHTML = "";
-        document.getElementById("histCatFilter").innerHTML = `<option value="ALL">All Types</option>`;
-        document.getElementById("calcCat").innerHTML = "";
-        document.getElementById("calcOut").textContent = "₹0.00";
+        document.getElementById("rowCount").textContent = "0";
         if (chartObj) chartObj.destroy();
         return;
       }
@@ -297,20 +417,15 @@
         if (!prev) return "";
         const diff = currentPrice - prev.price_inr;
         const diffDisplay = (unit === "kg" ? Math.abs(diff) / 100 : Math.abs(diff)).toFixed(2);
-        if (diff > 0) {
-          return `<span style="color:#4ade80;font-size:13px;font-weight:700;margin-left:8px;">▲ ₹${diffDisplay}</span>`;
-        } else if (diff < 0) {
-          return `<span style="color:#f87171;font-size:13px;font-weight:700;margin-left:8px;">▼ ₹${diffDisplay}</span>`;
-        }
+        if (diff > 0) return `<span style="color:#4ade80;font-size:13px;font-weight:700;margin-left:8px;">▲ ₹${diffDisplay}</span>`;
+        if (diff < 0) return `<span style="color:#f87171;font-size:13px;font-weight:700;margin-left:8px;">▼ ₹${diffDisplay}</span>`;
         return `<span style="color:var(--muted);font-size:12px;font-weight:600;margin-left:8px;">– 0.00</span>`;
       }
 
       cardsEl.innerHTML = latest.map((r, i) => `
         <div class="card ${i === 0 ? 'featured' : ''}">
           <div class="cat"><span>${r.category}</span><span class="pill">${fmtUsd(r.price_usd)}</span></div>
-          <div class="price" style="display:flex;align-items:baseline;flex-wrap:wrap;">
-            <span>${fmt(r.price_inr)}</span>${getTrendBadge(r.category, r.price_inr)}
-          </div>
+          <div class="price"><span>${fmt(r.price_inr)}</span>${getTrendBadge(r.category, r.price_inr)}</div>
           <div class="sub">${r.price_inr == null ? "Price not available (*)" : `per ${unit === "kg" ? "1 kg" : "100 kg"}`}</div>
         </div>
       `).join("");
@@ -328,46 +443,47 @@
             <div><div class="r-val">${fmt(b * 0.96)} – ${fmt(b * 1.06)}</div><div class="r-tag">Steady to Upward</div></div>
           </div>
         `;
-      } else {
-        document.getElementById("forecasts").innerHTML = `<div class="hint">Forecast will appear once INR rates are available for ${selectedMarket}.</div>`;
       }
 
       const valid = latest.filter(r => r.price_inr != null);
       document.getElementById("calcCat").innerHTML = valid.map(r => `<option value="${r.price_inr}">${r.category}</option>`).join("");
       calc();
 
-      // Populate Daily Records category filter & render table
-      const histFilter = document.getElementById("histCatFilter");
-      const prevCat = histFilter.value;
+      // Populate Years, Months, and Categories from stored Supabase rows
+      const years = [...new Set(mRows.map(r => r.price_date.slice(0, 4)))].sort((a, b) => b.localeCompare(a));
       const uniqueCats = [...new Set(mRows.map(r => r.category))];
-      histFilter.innerHTML = `<option value="ALL">All Types</option>` +
-        uniqueCats.map(c => `<option value="${c}">${c}</option>`).join("");
-      if (uniqueCats.includes(prevCat)) histFilter.value = prevCat;
+
+      const hy = document.getElementById("histYearFilter");
+      const prevHY = hy.value;
+      hy.innerHTML = `<option value="ALL">All Years</option>` + years.map(y => `<option value="${y}">${y}</option>`).join("");
+      if (years.includes(prevHY)) hy.value = prevHY;
+
+      const hm = document.getElementById("histMonthFilter");
+      const prevHM = hm.value;
+      hm.innerHTML = `<option value="ALL">All Months</option>` +
+        MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}">${m}</option>`).join("");
+      if (prevHM) hm.value = prevHM;
+
+      const hc = document.getElementById("histCatFilter");
+      const prevHC = hc.value;
+      hc.innerHTML = `<option value="ALL">All Types</option>` + uniqueCats.map(c => `<option value="${c}">${c}</option>`).join("");
+      if (uniqueCats.includes(prevHC)) hc.value = prevHC;
+
       renderHistoryTable();
 
-      const primaryCat = primary ? primary.category : (latest[0] ? latest[0].category : "");
-      const series = mRows.filter(r => r.category === primaryCat && r.price_inr != null).reverse();
-      if (chartObj) chartObj.destroy();
-      if (series.length) {
-        chartObj = new Chart(document.getElementById("chart").getContext("2d"), {
-          type: "line",
-          data: {
-            labels: series.map(s => s.price_date),
-            datasets: [{
-              data: series.map(s => unit === "kg" ? s.price_inr / 100 : s.price_inr),
-              borderColor: "#10b981", backgroundColor: "rgba(16,185,129,0.16)",
-              fill: true, tension: 0.35, borderWidth: 2.5, pointRadius: 3
-            }]
-          },
-          options: {
-            plugins: { legend: { display: false } },
-            scales: {
-              x: { ticks: { color: "#94b3a8", font: { size: 10 } }, grid: { display: false } },
-              y: { ticks: { color: "#94b3a8", font: { size: 10 } }, grid: { color: "rgba(255,255,255,0.06)" } }
-            }
-          }
-        });
-      }
+      // Chart dropdowns
+      const cy = document.getElementById("chartYear");
+      const cm = document.getElementById("chartMonth");
+      const cc = document.getElementById("chartCat");
+
+      cc.innerHTML = uniqueCats.map(c => `<option value="${c}">${c}</option>`).join("");
+      if (primary && uniqueCats.includes(primary.category)) cc.value = primary.category;
+
+      cy.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join("");
+      cm.innerHTML = MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}">${m}</option>`).join("");
+      cm.value = latestDate.slice(5, 7);
+
+      renderChart();
     }
 
     function calc() {
@@ -385,7 +501,11 @@
         document.getElementById("statusMsg").innerHTML = `<div class="err">Paste your Supabase public anon/publishable key into SUPABASE_ANON_KEY in index.html.</div>`;
         return;
       }
-      const { data, error } = await db.from("rubber_prices").select("*").order("price_date", { ascending: false }).limit(300);
+      const { data, error } = await db
+        .from("rubber_prices")
+        .select("*")
+        .order("price_date", { ascending: false })
+        .limit(10000);
       if (error) {
         document.getElementById("priceDate").textContent = "Error";
         document.getElementById("statusMsg").innerHTML = `<div class="err">Supabase error: ${error.message}</div>`;
