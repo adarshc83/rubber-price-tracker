@@ -216,7 +216,7 @@
           <button id="btnYearly" onclick="setChartMode('yearly')">Yearly</button>
         </div>
       </div>
-      <div class="filter-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+      <div class="filter-grid">
         <select id="chartCat" class="inp" onchange="renderChart()"></select>
         <select id="chartYear" class="inp" onchange="renderChart()"></select>
         <select id="chartMonth" class="inp" onchange="renderChart()"></select>
@@ -260,13 +260,14 @@
   <script>
     const SUPABASE_URL = "https://pphmmaiekyfwroddqssy.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_zIx5OHqjejWNFb32IlQ_NA_wrQCTYgv";
+    const TRIGGER_URL = "https://pphmmaiekyfwroddqssy.supabase.co/functions/v1/trigger-scrape";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const ALL_MARKETS = ["Kottayam", "Kochi", "Agartala", "Kuala Lumpur", "Bangkok"];
     const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     let selectedMarket = "Kottayam";
     let unit = "kg";
-    let chartMode = "monthly"; // "monthly" or "yearly"
+    let chartMode = "monthly";
     let allRows = [];
     let chartObj = null;
 
@@ -275,6 +276,7 @@
       const n = unit === "kg" ? v / 100 : v;
       return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
+
     function fmtUsd(v) {
       if (v == null || isNaN(v)) return "*";
       const n = unit === "kg" ? v / 100 : v;
@@ -449,7 +451,6 @@
       document.getElementById("calcCat").innerHTML = valid.map(r => `<option value="${r.price_inr}">${r.category}</option>`).join("");
       calc();
 
-      // Populate Years, Months, and Categories from stored Supabase rows
       const years = [...new Set(mRows.map(r => r.price_date.slice(0, 4)))].sort((a, b) => b.localeCompare(a));
       const uniqueCats = [...new Set(mRows.map(r => r.category))];
 
@@ -471,7 +472,6 @@
 
       renderHistoryTable();
 
-      // Chart dropdowns
       const cy = document.getElementById("chartYear");
       const cm = document.getElementById("chartMonth");
       const cc = document.getElementById("chartCat");
@@ -493,33 +493,6 @@
       const total = (per100 / 100) * wt * gst;
       document.getElementById("calcOut").textContent = "₹" + total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
-
-    async function init() {
-      renderTabs();
-      if (SUPABASE_ANON_KEY.includes("sb_publishable_zIx5OHqjejWNFb32IlQ_NA_wrQCTYgv")) {
-        document.getElementById("priceDate").textContent = "Key missing";
-        document.getElementById("statusMsg").innerHTML = `<div class="err">Paste your Supabase public anon/publishable key into SUPABASE_ANON_KEY in index.html.</div>`;
-        return;
-      }
-      const { data, error } = await db
-        .from("rubber_prices")
-        .select("*")
-        .order("price_date", { ascending: false })
-        .limit(10000);
-      if (error) {
-        document.getElementById("priceDate").textContent = "Error";
-        document.getElementById("statusMsg").innerHTML = `<div class="err">Supabase error: ${error.message}</div>`;
-        return;
-      }
-      allRows = data || [];
-      if (!allRows.length) {
-        document.getElementById("priceDate").textContent = "No data yet";
-        return;
-      }
-      render();
-    }
-
-    const TRIGGER_URL = "https://pphmmaiekyfwroddqssy.supabase.co/functions/v1/trigger-scrape"; // optional: from Part 2
 
     function getTodayIST() {
       const now = new Date();
@@ -574,7 +547,6 @@
         try {
           const res = await fetch(TRIGGER_URL, { method: "POST" });
           if (res.ok) {
-            // Wait ~22s for GitHub Actions scraper (takes ~17-20s) then reload fresh rows
             setTimeout(async () => {
               const fresh = await fetchPrices();
               if (fresh && fresh.length) {
@@ -590,7 +562,9 @@
           document.getElementById("statusMsg").innerHTML = "";
         }
       }
-    };
+    }
+
+    init();
   </script>
   <script>
     if ("serviceWorker" in navigator) {
