@@ -519,11 +519,6 @@
 
     async function init() {
       renderTabs();
-      if (SUPABASE_ANON_KEY.includes("sb_publishable_zIx5OHqjejWNFb32IlQ_NA_wrQCTYgv")) {
-        document.getElementById("priceDate").textContent = "Key missing";
-        document.getElementById("statusMsg").innerHTML = `<div class="err">Paste your Supabase public anon/publishable key into SUPABASE_ANON_KEY in index.html.</div>`;
-        return;
-      }
 
       const data = await fetchPrices();
       if (!data) return;
